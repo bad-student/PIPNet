@@ -1,12 +1,11 @@
 import cv2, os
 import sys
-sys.path.insert(0, 'FaceBoxesV2')
-sys.path.insert(0, '..')
+sys.path.insert(0, '.')
 import numpy as np
 import pickle
 import importlib
 from math import floor
-from faceboxes_detector import *
+from yunet_detector import YuNetDetector
 import time
 
 import torch
@@ -24,16 +23,17 @@ import data_utils
 from functions import *
 from mobilenetv3 import mobilenetv3_large
 
-if not len(sys.argv) == 3:
+if len(sys.argv) not in (3, 4):
     print('Format:')
-    print('python lib/demo.py config_file image_file')
+    print('python lib/demo.py config_file image_file [output_file]')
     exit(0)
 experiment_name = sys.argv[1].split('/')[-1][:-3]
 data_name = sys.argv[1].split('/')[-2]
-config_path = '.experiments.{}.{}'.format(data_name, experiment_name)
+config_path = 'experiments.{}.{}'.format(data_name, experiment_name)
 image_file = sys.argv[2]
+output_file = sys.argv[3] if len(sys.argv) == 4 else None
 
-my_config = importlib.import_module(config_path, package='PIPNet')
+my_config = importlib.import_module(config_path)
 Config = getattr(my_config, 'Config')
 cfg = Config()
 cfg.experiment_name = experiment_name
@@ -44,21 +44,19 @@ save_dir = os.path.join('./snapshots', cfg.data_name, cfg.experiment_name)
 meanface_indices, reverse_index1, reverse_index2, max_len = get_meanface(os.path.join('data', cfg.data_name, 'meanface.txt'), cfg.num_nb)
 
 if cfg.backbone == 'resnet18':
-    resnet18 = models.resnet18(pretrained=cfg.pretrained)
+    resnet18 = models.resnet18(pretrained=False)
     net = Pip_resnet18(resnet18, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'resnet50':
-    resnet50 = models.resnet50(pretrained=cfg.pretrained)
+    resnet50 = models.resnet50(pretrained=False)
     net = Pip_resnet50(resnet50, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'resnet101':
-    resnet101 = models.resnet101(pretrained=cfg.pretrained)
+    resnet101 = models.resnet101(pretrained=False)
     net = Pip_resnet101(resnet101, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'mobilenet_v2':
-    mbnet = models.mobilenet_v2(pretrained=cfg.pretrained)
+    mbnet = models.mobilenet_v2(pretrained=False)
     net = Pip_mbnetv2(mbnet, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'mobilenet_v3':
     mbnet = mobilenetv3_large()
-    if cfg.pretrained:
-        mbnet.load_state_dict(torch.load('lib/mobilenetv3-large-1cd25616.pth'))
     net = Pip_mbnetv3(mbnet, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 else:
     print('No such backbone!')
@@ -78,15 +76,15 @@ normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406],
                                  std=[0.229, 0.224, 0.225])
 preprocess = transforms.Compose([transforms.Resize((cfg.input_size, cfg.input_size)), transforms.ToTensor(), normalize])
 
-def demo_image(image_file, net, preprocess, input_size, net_stride, num_nb, use_gpu, device):
-    detector = FaceBoxesDetector('FaceBoxes', 'FaceBoxesV2/weights/FaceBoxesV2.pth', use_gpu, device)
+def demo_image(image_file, net, preprocess, input_size, net_stride, num_nb, device):
     my_thresh = 0.6
     det_box_scale = 1.2
+    detector = YuNetDetector('weights/face_detection_yunet_2023mar.onnx', score_threshold=my_thresh)
 
     net.eval()
     image = cv2.imread(image_file)
     image_height, image_width, _ = image.shape
-    detections, _ = detector.detect(image, my_thresh, 1)
+    detections, _ = detector.detect(image, my_thresh)
     for i in range(len(detections)):
         det_xmin = detections[i][2]
         det_ymin = detections[i][3]
@@ -125,9 +123,12 @@ def demo_image(image_file, net, preprocess, input_size, net_stride, num_nb, use_
             x_pred = lms_pred_merge[i*2] * det_width
             y_pred = lms_pred_merge[i*2+1] * det_height
             cv2.circle(image, (int(x_pred)+det_xmin, int(y_pred)+det_ymin), 1, (0, 0, 255), 2)
-    #cv2.imwrite('images/1_out.jpg', image)
-    cv2.imshow('1', image)
-    cv2.waitKey(0)
+    if output_file is not None:
+        cv2.imwrite(output_file, image)
+        print('Saved output to:', output_file)
+    else:
+        cv2.imshow('1', image)
+        cv2.waitKey(0)
         
 
-demo_image(image_file, net, preprocess, cfg.input_size, cfg.net_stride, cfg.num_nb, cfg.use_gpu, device)
+demo_image(image_file, net, preprocess, cfg.input_size, cfg.net_stride, cfg.num_nb, device)

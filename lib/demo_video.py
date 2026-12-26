@@ -1,12 +1,11 @@
 import cv2, os
 import sys
-sys.path.insert(0, 'FaceBoxesV2')
-sys.path.insert(0, '..')
+sys.path.insert(0, '.')
 import numpy as np
 import pickle
 import importlib
 from math import floor
-from faceboxes_detector import *
+from yunet_detector import YuNetDetector
 import time
 
 import torch
@@ -29,10 +28,10 @@ if not len(sys.argv) == 3:
     exit(0)
 experiment_name = sys.argv[1].split('/')[-1][:-3]
 data_name = sys.argv[1].split('/')[-2]
-config_path = '.experiments.{}.{}'.format(data_name, experiment_name)
+config_path = 'experiments.{}.{}'.format(data_name, experiment_name)
 video_file = sys.argv[2]
 
-my_config = importlib.import_module(config_path, package='PIPNet')
+my_config = importlib.import_module(config_path)
 Config = getattr(my_config, 'Config')
 cfg = Config()
 cfg.experiment_name = experiment_name
@@ -43,13 +42,13 @@ save_dir = os.path.join('./snapshots', cfg.data_name, cfg.experiment_name)
 meanface_indices, reverse_index1, reverse_index2, max_len = get_meanface(os.path.join('data', cfg.data_name, 'meanface.txt'), cfg.num_nb)
 
 if cfg.backbone == 'resnet18':
-    resnet18 = models.resnet18(pretrained=cfg.pretrained)
+    resnet18 = models.resnet18(pretrained=False)
     net = Pip_resnet18(resnet18, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'resnet50':
-    resnet50 = models.resnet50(pretrained=cfg.pretrained)
+    resnet50 = models.resnet50(pretrained=False)
     net = Pip_resnet50(resnet50, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 elif cfg.backbone == 'resnet101':
-    resnet101 = models.resnet101(pretrained=cfg.pretrained)
+    resnet101 = models.resnet101(pretrained=False)
     net = Pip_resnet101(resnet101, cfg.num_nb, num_lms=cfg.num_lms, input_size=cfg.input_size, net_stride=cfg.net_stride)
 else:
     print('No such backbone!')
@@ -69,10 +68,10 @@ normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406],
                                  std=[0.229, 0.224, 0.225])
 preprocess = transforms.Compose([transforms.Resize((cfg.input_size, cfg.input_size)), transforms.ToTensor(), normalize])
 
-def demo_video(video_file, net, preprocess, input_size, net_stride, num_nb, use_gpu, device):
-    detector = FaceBoxesDetector('FaceBoxes', 'FaceBoxesV2/weights/FaceBoxesV2.pth', use_gpu, device)
-    my_thresh = 0.9
+def demo_video(video_file, net, preprocess, input_size, net_stride, num_nb, device):
+    my_thresh = 0.75
     det_box_scale = 1.2
+    detector = YuNetDetector('weights/face_detection_yunet_2023mar.onnx', score_threshold=my_thresh)
 
     net.eval()
     if video_file == 'camera':
@@ -87,7 +86,7 @@ def demo_video(video_file, net, preprocess, input_size, net_stride, num_nb, use_
     while(cap.isOpened()):
         ret, frame = cap.read()
         if ret == True:
-            detections, _ = detector.detect(frame, my_thresh, 1)
+            detections, _ = detector.detect(frame, my_thresh)
             for i in range(len(detections)):
                 det_xmin = detections[i][2]
                 det_ymin = detections[i][3]
@@ -138,4 +137,4 @@ def demo_video(video_file, net, preprocess, input_size, net_stride, num_nb, use_
     cap.release()
     cv2.destroyAllWindows()
 
-demo_video(video_file, net, preprocess, cfg.input_size, cfg.net_stride, cfg.num_nb, cfg.use_gpu, device)
+demo_video(video_file, net, preprocess, cfg.input_size, cfg.net_stride, cfg.num_nb, device)

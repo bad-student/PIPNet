@@ -6,7 +6,10 @@ import torch
 import torch.nn as nn
 import random
 import time
-from scipy.integrate import simps
+try:
+    from scipy.integrate import simps
+except ImportError:
+    from scipy.integrate import simpson as simps
 
 
 def get_label(data_name, label_file, task_type=None):
