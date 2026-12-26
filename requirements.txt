@@ -1,2 +1,6 @@
+torch>=1.13
+torchvision>=0.14
+numpy<2
 opencv-python>=4.8.0
 scipy
+Pillow
