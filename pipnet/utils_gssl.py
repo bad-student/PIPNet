@@ -200,7 +200,7 @@ def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_l
         scheduler.step()
     return net
 
-def forward_pip(net, inputs, preprocess, input_size, net_stride, num_nb):
+def forward_pip(net, inputs, input_size, net_stride, num_nb):
     net.eval()
     with torch.no_grad():
         outputs_cls1, outputs_cls2, outputs_cls3, outputs_x, outputs_y, outputs_nb_x, outputs_nb_y = net(inputs)
@@ -227,13 +227,15 @@ def forward_pip(net, inputs, preprocess, input_size, net_stride, num_nb):
         outputs_nb_y_select = torch.gather(outputs_nb_y, 1, max_ids_nb)
         outputs_nb_y_select = outputs_nb_y_select.squeeze(1).view(-1, num_nb)
 
-        tmp_x = (max_ids%tmp_width).view(-1,1).float()+outputs_x_select.view(-1,1)
-        tmp_y = (max_ids//tmp_width).view(-1,1).float()+outputs_y_select.view(-1,1)
+        grid_x = (max_ids % tmp_width).view(-1, 1).float()
+        grid_y = torch.div(max_ids, tmp_width, rounding_mode='floor').view(-1, 1).float()
+        tmp_x = grid_x + outputs_x_select.view(-1, 1)
+        tmp_y = grid_y + outputs_y_select.view(-1, 1)
         tmp_x /= 1.0 * input_size / net_stride
         tmp_y /= 1.0 * input_size / net_stride
 
-        tmp_nb_x = (max_ids%tmp_width).view(-1,1).float()+outputs_nb_x_select
-        tmp_nb_y = (max_ids//tmp_width).view(-1,1).float()+outputs_nb_y_select
+        tmp_nb_x = grid_x + outputs_nb_x_select
+        tmp_nb_y = grid_y + outputs_nb_y_select
         tmp_nb_x = tmp_nb_x.view(-1, num_nb)
         tmp_nb_y = tmp_nb_y.view(-1, num_nb)
         tmp_nb_x /= 1.0 * input_size / net_stride

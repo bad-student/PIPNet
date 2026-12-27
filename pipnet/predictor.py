@@ -27,7 +27,7 @@ class PIPNetPredictor:
     ):
         self.cfg: ModelConfig = load_config(model_name, weights=weights_path)
         if device is None:
-            self.device = torch.device('cuda:0' if (self.cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
+            self.device = torch.device('cuda' if (self.cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
         else:
             self.device = torch.device(device)
 
@@ -59,7 +59,6 @@ class PIPNetPredictor:
 
         normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
         self.preprocess = transforms.Compose([
-            transforms.Resize((self.cfg.input_size, self.cfg.input_size)),
             transforms.ToTensor(),
             normalize,
         ])
@@ -91,13 +90,13 @@ class PIPNetPredictor:
             if det_width <= 1 or det_height <= 1:
                 continue
 
-            crop = image_bgr[det_ymin:det_ymax, det_xmin:det_xmax, :]
+            crop = image_bgr[det_ymin:det_ymax + 1, det_xmin:det_xmax + 1, :]
             crop = cv2.resize(crop, (self.cfg.input_size, self.cfg.input_size))
             inputs = Image.fromarray(crop[:, :, ::-1].astype('uint8'), 'RGB')
             inputs = self.preprocess(inputs).unsqueeze(0).to(self.device)
 
             lms_x, lms_y, nb_x, nb_y, _, _ = forward_pip(
-                self.net, inputs, self.preprocess, self.cfg.input_size, self.cfg.net_stride, self.cfg.num_nb
+                self.net, inputs, self.cfg.input_size, self.cfg.net_stride, self.cfg.num_nb
             )
             tmp_nb_x = nb_x[self.reverse_index1, self.reverse_index2].view(self.cfg.num_lms, self.max_len)
             tmp_nb_y = nb_y[self.reverse_index1, self.reverse_index2].view(self.cfg.num_lms, self.max_len)

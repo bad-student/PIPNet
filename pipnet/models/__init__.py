@@ -3,13 +3,7 @@ import torch
 import torchvision.models as models
 
 from .mobilenetv3 import mobilenetv3_large
-from .pipnet import (
-    Pip_mbnetv2,
-    Pip_mbnetv3,
-    Pip_resnet18,
-    Pip_resnet50,
-    Pip_resnet101,
-)
+from .pipnet import Pip_mbnetv2, Pip_mbnetv3, Pip_resnet18
 from .pipnet_gssl import Pip_resnet18 as Pip_resnet18_gssl
 
 
@@ -40,12 +34,6 @@ def build_model(
     if backbone == 'resnet18':
         base = _make_tv_backbone(models.resnet18, pretrained)
         return Pip_resnet18(base, num_nb, num_lms=num_lms, input_size=input_size, net_stride=net_stride)
-    if backbone == 'resnet50':
-        base = _make_tv_backbone(models.resnet50, pretrained)
-        return Pip_resnet50(base, num_nb, num_lms=num_lms, input_size=input_size, net_stride=net_stride)
-    if backbone == 'resnet101':
-        base = _make_tv_backbone(models.resnet101, pretrained)
-        return Pip_resnet101(base, num_nb, num_lms=num_lms, input_size=input_size, net_stride=net_stride)
     if backbone == 'mobilenet_v2':
         base = _make_tv_backbone(models.mobilenet_v2, pretrained)
         return Pip_mbnetv2(base, num_nb, num_lms=num_lms, input_size=input_size, net_stride=net_stride)
@@ -58,14 +46,12 @@ def build_model(
             base.load_state_dict(torch.load(str(w_path), map_location='cpu'))
         return Pip_mbnetv3(base, num_nb, num_lms=num_lms, input_size=input_size, net_stride=net_stride)
 
-    raise ValueError(f"Unsupported backbone: '{backbone}'")
+    raise ValueError(f"Unsupported backbone: '{backbone}' (supported: resnet18, mobilenet_v2, mobilenet_v3)")
 
 
 __all__ = [
     'build_model',
     'Pip_resnet18',
-    'Pip_resnet50',
-    'Pip_resnet101',
     'Pip_mbnetv2',
     'Pip_mbnetv3',
     'Pip_resnet18_gssl',

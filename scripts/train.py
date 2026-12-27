@@ -91,7 +91,7 @@ def build_val_fn(cfg, val_labels_file, val_images_dir, eval_tf, reverse_index1, 
             image = cv2.resize(image, (cfg.input_size, cfg.input_size))
             inputs = eval_tf(Image.fromarray(image[:, :, ::-1].astype('uint8'), 'RGB')).unsqueeze(0).to(device)
             lms_x, lms_y, nb_x, nb_y, _, _ = forward_pip(
-                net, inputs, eval_tf, cfg.input_size, cfg.net_stride, cfg.num_nb
+                net, inputs, cfg.input_size, cfg.net_stride, cfg.num_nb
             )
             tmp_nb_x = nb_x[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
             tmp_nb_y = nb_y[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
@@ -131,7 +131,7 @@ def main():
 
     points_flip = POINTS_FLIP[cfg.dataset]
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-    eval_tf = transforms.Compose([transforms.Resize((cfg.input_size, cfg.input_size)), transforms.ToTensor(), normalize])
+    eval_tf = transforms.Compose([transforms.ToTensor(), normalize])
     optimizer = optim.Adam(net.parameters(), lr=cfg.init_lr, weight_decay=0 if cfg.pretrained else 5e-4)
     scheduler = optim.lr_scheduler.MultiStepLR(optimizer, milestones=cfg.decay_steps, gamma=0.1)
 

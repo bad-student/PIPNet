@@ -1,87 +1,11 @@
 import torch.utils.data as data
 import torch
-from PIL import Image, ImageFilter 
-import os, cv2
+from PIL import Image
+import os
 import numpy as np
-import random
-from scipy.stats import norm
 from math import floor
 
-def random_translate(image, target):
-    if random.random() > 0.5:
-        image_height, image_width = image.size
-        a = 1
-        b = 0
-        #c = 30 #left/right (i.e. 5/-5)
-        c = int((random.random()-0.5) * 60)
-        d = 0
-        e = 1
-        #f = 30 #up/down (i.e. 5/-5)
-        f = int((random.random()-0.5) * 60)
-        image = image.transform(image.size, Image.AFFINE, (a, b, c, d, e, f))
-        target_translate = target.copy()
-        target_translate = target_translate.reshape(-1, 2)
-        target_translate[:, 0] -= 1.*c/image_width
-        target_translate[:, 1] -= 1.*f/image_height
-        target_translate = target_translate.flatten()
-        target_translate[target_translate < 0] = 0
-        target_translate[target_translate > 1] = 1
-        return image, target_translate
-    else:
-        return image, target
-
-def random_blur(image):
-    if random.random() > 0.7:
-        image = image.filter(ImageFilter.GaussianBlur(random.random()*5))
-    return image
-
-def random_occlusion(image):
-    if random.random() > 0.5:
-        image_np = np.array(image).astype(np.uint8)
-        image_np = image_np[:,:,::-1]
-        image_height, image_width, _ = image_np.shape
-        occ_height = int(image_height*0.4*random.random())
-        occ_width = int(image_width*0.4*random.random())
-        occ_xmin = int((image_width - occ_width - 10) * random.random())
-        occ_ymin = int((image_height - occ_height - 10) * random.random())
-        image_np[occ_ymin:occ_ymin+occ_height, occ_xmin:occ_xmin+occ_width, 0] = int(random.random() * 255)
-        image_np[occ_ymin:occ_ymin+occ_height, occ_xmin:occ_xmin+occ_width, 1] = int(random.random() * 255)
-        image_np[occ_ymin:occ_ymin+occ_height, occ_xmin:occ_xmin+occ_width, 2] = int(random.random() * 255)
-        image_pil = Image.fromarray(image_np[:,:,::-1].astype('uint8'), 'RGB')
-        return image_pil
-    else:
-        return image
-
-def random_flip(image, target, points_flip):
-    if random.random() > 0.5:
-        image = image.transpose(Image.FLIP_LEFT_RIGHT)
-        target = np.array(target).reshape(-1, 2)
-        target = target[points_flip, :]
-        target[:,0] = 1-target[:,0]
-        target = target.flatten()
-        return image, target
-    else:
-        return image, target
-
-def random_rotate(image, target, angle_max):
-    if random.random() > 0.5:
-        center_x = 0.5
-        center_y = 0.5
-        landmark_num= int(len(target) / 2)
-        target_center = np.array(target) - np.array([center_x, center_y]*landmark_num)
-        target_center = target_center.reshape(landmark_num, 2)
-        theta_max = np.radians(angle_max)
-        theta = random.uniform(-theta_max, theta_max)
-        angle = np.degrees(theta)
-        image = image.rotate(angle)
-
-        c, s = np.cos(theta), np.sin(theta)
-        rot = np.array(((c,-s), (s, c)))
-        target_center_rot = np.matmul(target_center, rot)
-        target_rot = target_center_rot.reshape(landmark_num*2) + np.array([center_x, center_y]*landmark_num)
-        return image, target_rot
-    else:
-        return image, target
+from .dataset import random_blur, random_flip, random_occlusion, random_rotate, random_translate
 
 def gen_target_pip(target, meanface_indices, target_map1, target_map2, target_map3, target_local_x, target_local_y, target_nb_x, target_nb_y):
     num_nb = len(meanface_indices[0])

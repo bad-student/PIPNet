@@ -9,7 +9,7 @@ from math import floor
 
 def random_translate(image, target):
     if random.random() > 0.5:
-        image_height, image_width = image.size
+        image_width, image_height = image.size
         a = 1
         b = 0
         #c = 30 #left/right (i.e. 5/-5)

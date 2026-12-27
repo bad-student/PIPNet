@@ -40,7 +40,7 @@ def main():
     _, reverse_index1, reverse_index2, max_len = get_meanface(cfg.meanface_path, cfg.num_nb)
 
     device = torch.device(args.device) if args.device else torch.device(
-        'cuda:0' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu'
+        'cuda' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu'
     )
 
     net = build_model(
@@ -57,7 +57,6 @@ def main():
 
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     preprocess = transforms.Compose([
-        transforms.Resize((cfg.input_size, cfg.input_size)),
         transforms.ToTensor(),
         normalize,
     ])
@@ -81,7 +80,7 @@ def main():
 
         t1 = time.time()
         lms_x, lms_y, nb_x, nb_y, _, _ = forward_pip(
-            net, inputs, preprocess, cfg.input_size, cfg.net_stride, cfg.num_nb
+            net, inputs, cfg.input_size, cfg.net_stride, cfg.num_nb
         )
         tmp_nb_x = nb_x[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
         tmp_nb_y = nb_y[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
