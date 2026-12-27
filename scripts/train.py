@@ -1,10 +1,11 @@
 import argparse
 import logging
-import os
 from pathlib import Path
 import sys
 
+import cv2
 import numpy as np
+from PIL import Image
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -17,7 +18,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from pipnet.config import list_models, load_config
 from pipnet.dataset import ImageFolder_pip
 from pipnet.models import build_model
-from pipnet.utils import get_label, get_meanface, train_model
+from pipnet.utils import NORM_INDICES, compute_nme, forward_pip, get_label, get_meanface, train_model
 
 POINTS_FLIP = {
     'data_300W': (np.array([
@@ -52,8 +53,6 @@ POINTS_FLIP = {
         104, 103, 102, 106, 105,
     ]) - 1).tolist(),
 }
-
-
 POINTS_FLIP['300W'] = POINTS_FLIP['data_300W']
 
 
@@ -62,7 +61,47 @@ def parse_args():
     parser.add_argument('-m', '--model', required=True, help=f'Model preset ({", ".join(list_models())})')
     parser.add_argument('--workers', type=int, default=8, help='DataLoader num_workers')
     parser.add_argument('--save-interval', type=int, default=10, help='Save checkpoint every N epochs')
+    parser.add_argument('--val-labels', default='val.txt', help='Optional validation label file under data/<dataset>/')
+    parser.add_argument('--val-images', default='images_val', help='Optional validation images folder under data/<dataset>/')
     return parser.parse_args()
+
+
+def build_val_fn(cfg, val_labels_file, val_images_dir, eval_tf, reverse_index1, reverse_index2, max_len, device):
+    data_dir = PROJECT_ROOT / 'data' / cfg.dataset
+    label_path = data_dir / val_labels_file
+    img_dir = data_dir / val_images_dir
+    if not (label_path.exists() and img_dir.exists()):
+        print(f'[Val] {val_labels_file} / {val_images_dir} not found; skipping per-epoch validation.')
+        return None
+
+    val_labels = get_label(cfg.dataset, val_labels_file)
+    norm_idx = NORM_INDICES.get(cfg.dataset)
+    print(f'[Val] Enabled per-epoch validation on {len(val_labels)} images ({val_labels_file}).')
+    logging.info(f'[Val] Enabled per-epoch validation on {len(val_labels)} images ({val_labels_file}).')
+
+    def _validate(net):
+        nmes = []
+        for image_name, lms_gt in val_labels:
+            if norm_idx is not None:
+                pts = lms_gt.reshape(-1, 2)
+                norm = np.linalg.norm(pts[norm_idx[0]] - pts[norm_idx[1]])
+            else:
+                norm = 1.0
+            image = cv2.imread(str(img_dir / image_name))
+            image = cv2.resize(image, (cfg.input_size, cfg.input_size))
+            inputs = eval_tf(Image.fromarray(image[:, :, ::-1].astype('uint8'), 'RGB')).unsqueeze(0).to(device)
+            lms_x, lms_y, nb_x, nb_y, _, _ = forward_pip(
+                net, inputs, eval_tf, cfg.input_size, cfg.net_stride, cfg.num_nb
+            )
+            tmp_nb_x = nb_x[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
+            tmp_nb_y = nb_y[reverse_index1, reverse_index2].view(cfg.num_lms, max_len)
+            tmp_x = torch.mean(torch.cat((lms_x, tmp_nb_x), dim=1), dim=1).view(-1, 1)
+            tmp_y = torch.mean(torch.cat((lms_y, tmp_nb_y), dim=1), dim=1).view(-1, 1)
+            lms_pred = torch.cat((tmp_x, tmp_y), dim=1).flatten().cpu().numpy()
+            nmes.append(compute_nme(lms_pred, lms_gt, norm))
+        return float(np.mean(nmes))
+
+    return _validate
 
 
 def main():
@@ -75,7 +114,7 @@ def main():
     log_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=str(log_dir / 'train.log'), level=logging.INFO)
 
-    meanface_indices, _, _, _ = get_meanface(cfg.meanface_path, cfg.num_nb)
+    meanface_indices, reverse_index1, reverse_index2, max_len = get_meanface(cfg.meanface_path, cfg.num_nb)
 
     device = torch.device('cuda' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
     net = build_model(
@@ -92,12 +131,14 @@ def main():
 
     points_flip = POINTS_FLIP[cfg.dataset]
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    eval_tf = transforms.Compose([transforms.Resize((cfg.input_size, cfg.input_size)), transforms.ToTensor(), normalize])
     optimizer = optim.Adam(net.parameters(), lr=cfg.init_lr, weight_decay=0 if cfg.pretrained else 5e-4)
     scheduler = optim.lr_scheduler.MultiStepLR(optimizer, milestones=cfg.decay_steps, gamma=0.1)
 
+    train_img_dir = PROJECT_ROOT / 'data' / cfg.dataset / 'images_train'
     labels = get_label(cfg.dataset, 'train.txt')
     train_data = ImageFolder_pip(
-        os.path.join('data', cfg.dataset, 'images_train'),
+        str(train_img_dir),
         labels,
         cfg.input_size,
         cfg.num_lms,
@@ -108,6 +149,10 @@ def main():
     )
     train_loader = torch.utils.data.DataLoader(
         train_data, batch_size=cfg.batch_size, shuffle=True, num_workers=args.workers, pin_memory=True, drop_last=True
+    )
+
+    val_fn = build_val_fn(
+        cfg, args.val_labels, args.val_images, eval_tf, reverse_index1, reverse_index2, max_len, device
     )
 
     train_model(
@@ -125,6 +170,7 @@ def main():
         str(save_dir),
         args.save_interval,
         device,
+        val_fn=val_fn,
     )
 
 

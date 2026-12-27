@@ -1,4 +1,5 @@
 import os, cv2
+from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 import logging
@@ -11,9 +12,23 @@ try:
 except ImportError:
     from scipy.integrate import simpson as simps
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+NORM_INDICES = {
+    '300W': [36, 45],
+    'data_300W': [36, 45],
+    'data_300W_WFLW': [36, 45],
+    'data_300W_COFW_WFLW': [36, 45],
+    'data_300W_CELEBA': [36, 45],
+    'COFW': [8, 9],
+    'WFLW': [60, 72],
+    'LaPa': [66, 79],
+    'AFLW': None,
+}
+
 
 def get_label(data_name, label_file, task_type=None):
-    label_path = os.path.join('data', data_name, label_file)
+    label_path = os.path.join(str(PROJECT_ROOT), 'data', data_name, label_file)
     with open(label_path, 'r') as f:
         labels = f.readlines()
     labels = [x.strip().split() for x in labels]
@@ -111,7 +126,8 @@ def compute_loss_pip(outputs_map, outputs_local_x, outputs_local_y, outputs_nb_x
     loss_nb_y = criterion_reg(outputs_nb_y_select, labels_nb_y_select)
     return loss_map, loss_x, loss_y, loss_nb_x, loss_nb_y
 
-def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_loss_weight, reg_loss_weight, num_nb, optimizer, num_epochs, scheduler, save_dir, save_interval, device):
+def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_loss_weight, reg_loss_weight, num_nb, optimizer, num_epochs, scheduler, save_dir, save_interval, device, val_fn=None):
+    best_nme = float('inf')
     for epoch in range(num_epochs):
         print('Epoch {}/{}'.format(epoch, num_epochs - 1))
         logging.info('Epoch {}/{}'.format(epoch, num_epochs - 1))
@@ -150,6 +166,21 @@ def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_l
                     exit(0)
             epoch_loss += loss.item()
         epoch_loss /= len(train_loader)
+        print('[Epoch {:d}/{:d}] avg_train_loss: {:.6f}'.format(epoch, num_epochs - 1, epoch_loss))
+        logging.info('[Epoch {:d}/{:d}] avg_train_loss: {:.6f}'.format(epoch, num_epochs - 1, epoch_loss))
+
+        if val_fn is not None:
+            val_nme = val_fn(net)
+            msg = '[Epoch {:d}/{:d}] val_nme: {:.6f} (best: {:.6f})'.format(epoch, num_epochs - 1, val_nme, min(best_nme, val_nme))
+            print(msg)
+            logging.info(msg)
+            if val_nme < best_nme:
+                best_nme = val_nme
+                best_path = os.path.join(save_dir, 'best.pth')
+                torch.save(net.state_dict(), best_path)
+                print(best_path, 'saved (new best)')
+                logging.info('{} saved (new best val_nme={:.6f})'.format(best_path, best_nme))
+
         is_last = (epoch == num_epochs - 1)
         is_interval = (save_interval > 0 and (epoch + 1) % save_interval == 0)
         if is_interval or is_last:
@@ -157,6 +188,7 @@ def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_l
             torch.save(net.state_dict(), filename)
             torch.save(net.state_dict(), os.path.join(save_dir, 'latest.pth'))
             print(filename, 'saved')
+            logging.info('{} saved'.format(filename))
         scheduler.step()
     return net
 

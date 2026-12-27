@@ -1,4 +1,5 @@
 import os, cv2
+from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 import logging
@@ -6,8 +7,11 @@ import torch
 import torch.nn as nn
 import random
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
 def get_label(data_name, label_file, task_type=None):
-    label_path = os.path.join('data', data_name, label_file)
+    label_path = os.path.join(str(PROJECT_ROOT), 'data', data_name, label_file)
     with open(label_path, 'r') as f:
         labels = f.readlines()
     labels = [x.strip().split() for x in labels]
@@ -192,6 +196,7 @@ def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_l
             torch.save(net.state_dict(), filename)
             torch.save(net.state_dict(), os.path.join(save_dir, 'latest.pth'))
             print(filename, 'saved')
+            logging.info('{} saved'.format(filename))
         scheduler.step()
     return net
 

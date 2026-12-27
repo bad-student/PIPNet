@@ -16,19 +16,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from pipnet.config import list_models, load_config
 from pipnet.models import build_model
-from pipnet.utils import compute_fr_and_auc, compute_nme, forward_pip, get_label, get_meanface
-
-NORM_INDICES = {
-    '300W': [36, 45],
-    'data_300W': [36, 45],
-    'data_300W_WFLW': [36, 45],
-    'data_300W_COFW_WFLW': [36, 45],
-    'data_300W_CELEBA': [36, 45],
-    'COFW': [8, 9],
-    'WFLW': [60, 72],
-    'LaPa': [66, 79],
-    'AFLW': None,
-}
+from pipnet.utils import NORM_INDICES, compute_fr_and_auc, compute_nme, forward_pip, get_label, get_meanface
 
 
 def parse_args():
@@ -86,8 +74,8 @@ def main():
         else:
             norm = 1.0
 
-        image_path = os.path.join('data', cfg.dataset, args.images, image_name)
-        image = cv2.imread(image_path)
+        image_path = PROJECT_ROOT / 'data' / cfg.dataset / args.images / image_name
+        image = cv2.imread(str(image_path))
         image = cv2.resize(image, (cfg.input_size, cfg.input_size))
         inputs = preprocess(Image.fromarray(image[:, :, ::-1].astype('uint8'), 'RGB')).unsqueeze(0).to(device)
 
