@@ -150,9 +150,12 @@ def train_model(det_head, net, train_loader, criterion_cls, criterion_reg, cls_l
                     exit(0)
             epoch_loss += loss.item()
         epoch_loss /= len(train_loader)
-        if epoch%(save_interval-1) == 0 and epoch > 0:
+        is_last = (epoch == num_epochs - 1)
+        is_interval = (save_interval > 0 and (epoch + 1) % save_interval == 0)
+        if is_interval or is_last:
             filename = os.path.join(save_dir, 'epoch%d.pth' % epoch)
             torch.save(net.state_dict(), filename)
+            torch.save(net.state_dict(), os.path.join(save_dir, 'latest.pth'))
             print(filename, 'saved')
         scheduler.step()
     return net

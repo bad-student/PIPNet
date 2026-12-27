@@ -1,5 +1,5 @@
 import os, cv2
-import hdf5storage
+from pathlib import Path
 import numpy as np
 import sys
 
@@ -292,6 +292,7 @@ def gen_data(root_folder, data_name, target_size):
         gen_meanface(root_folder, data_name)
     ################################################################################################################
     elif data_name == 'COFW':
+        import hdf5storage
         train_file = 'COFW_train_color.mat'
         train_mat = hdf5storage.loadmat(os.path.join(root_folder, 'COFW', train_file))
         images = train_mat['IsTr']
@@ -537,6 +538,69 @@ def gen_data(root_folder, data_name, target_size):
                 f.write('\n')
         gen_meanface(root_folder, data_name)
     ################################################################################################################
+    elif data_name == '300W':
+        split_specs = [
+            ('Train', '300W_train.txt', 'images_train', 'train.txt'),
+            ('Test', '300W_test.txt', 'images_test', 'test.txt'),
+            ('Validation', '300W_validation.txt', 'images_val', 'val.txt'),
+        ]
+        for split_dir, txt_name, out_img_dir, out_txt in split_specs:
+            split_root = os.path.join(root_folder, data_name, split_dir)
+            txt_path = os.path.join(split_root, txt_name)
+            if not os.path.exists(txt_path):
+                continue
+            out_dir_path = os.path.join(root_folder, data_name, out_img_dir)
+            os.makedirs(out_dir_path, exist_ok=True)
+
+            with open(txt_path, 'r') as f:
+                lines = [l.strip() for l in f if l.strip()]
+
+            annos_out = []
+            for idx, line in enumerate(lines):
+                parts = line.split()
+                rel_img = parts[0]
+                vals = [float(x) for x in parts[1:]]
+                lms = np.array(vals[14:], dtype=np.float64).reshape(68, 2)
+
+                img_path = os.path.join(split_root, rel_img)
+                image = cv2.imread(img_path)
+                if image is None:
+                    raise FileNotFoundError(f'Failed to read image: {img_path}')
+                img_h, img_w = image.shape[:2]
+
+                bbox_xmin = float(np.min(lms[:, 0]))
+                bbox_ymin = float(np.min(lms[:, 1]))
+                bbox_xmax = float(np.max(lms[:, 0]))
+                bbox_ymax = float(np.max(lms[:, 1]))
+                bbox_w = bbox_xmax - bbox_xmin
+                bbox_h = bbox_ymax - bbox_ymin
+                scale = 1.1
+                bbox_xmin = int(bbox_xmin - (scale - 1) / 2 * bbox_w)
+                bbox_ymin = int(bbox_ymin - (scale - 1) / 2 * bbox_h)
+                bbox_w = int(bbox_w * scale)
+                bbox_h = int(bbox_h * scale)
+                bbox_xmin = max(bbox_xmin, 0)
+                bbox_ymin = max(bbox_ymin, 0)
+                bbox_w = min(bbox_w, img_w - bbox_xmin - 1)
+                bbox_h = min(bbox_h, img_h - bbox_ymin - 1)
+                if bbox_w <= 1 or bbox_h <= 1:
+                    continue
+
+                norm_lms = [[(x - bbox_xmin) / bbox_w, (y - bbox_ymin) / bbox_h] for x, y in lms]
+                crop = image[bbox_ymin:bbox_ymin + bbox_h, bbox_xmin:bbox_xmin + bbox_w, :]
+                crop = cv2.resize(crop, (target_size, target_size))
+
+                safe_name = f'{split_dir.lower()}_{idx:05d}.jpg'
+                cv2.imwrite(os.path.join(out_dir_path, safe_name), crop)
+                annos_out.append((safe_name, norm_lms))
+
+            with open(os.path.join(root_folder, data_name, out_txt), 'w') as f:
+                for name, norm_lms in annos_out:
+                    coords = ' '.join(f'{x} {y}' for x, y in norm_lms)
+                    f.write(f'{name} {coords}\n')
+            print(f'[300W] {split_dir}: processed {len(annos_out)} images -> {out_img_dir}/ & {out_txt}')
+
+        gen_meanface(root_folder, data_name)
     elif data_name == 'LaPa':
         pass
         # TODO
@@ -546,14 +610,16 @@ def gen_data(root_folder, data_name, target_size):
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         print('please input the data name.')
-        print('1. data_300W')
-        print('2. COFW')
-        print('3. WFLW')
-        print('4. AFLW')
-        print('5. LaPa')
+        print('1. 300W (Train/Validation/Test txt format)')
+        print('2. data_300W (legacy iBUG .pts format)')
+        print('3. COFW')
+        print('4. WFLW')
+        print('5. AFLW')
+        print('6. LaPa')
         exit(0)
     else:
         data_name = sys.argv[1]
-        gen_data('../data', data_name, 256)
+        data_root = str(Path(__file__).resolve().parent.parent / 'data')
+        gen_data(data_root, data_name, 256)
 
 

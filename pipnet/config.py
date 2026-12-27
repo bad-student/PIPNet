@@ -29,7 +29,6 @@ class ModelConfig:
     reg_loss_weight: float = 1.0
     pretrained: bool = True
     use_gpu: bool = True
-    gpu_id: int = 0
 
     def resolve_path(self, rel_or_abs: str) -> str:
         p = Path(rel_or_abs)

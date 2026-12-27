@@ -18,6 +18,25 @@
     "cls_loss_weight": 10,
     "reg_loss_weight": 1
   },
+  "300w_wflw_r18": {
+    "dataset": "data_300W_WFLW",
+    "backbone": "resnet18",
+    "num_lms": 68,
+    "num_nb": 10,
+    "input_size": 256,
+    "net_stride": 32,
+    "meanface": "configs/meanfaces/300w_gssl.txt",
+    "weights": "weights/pipnet_300w_wflw_r18.pth",
+    "curriculum": true,
+    "batch_size": 16,
+    "init_lr": 0.0001,
+    "num_epochs": 60,
+    "decay_steps": [30, 50],
+    "criterion_cls": "l2",
+    "criterion_reg": "l1",
+    "cls_loss_weight": 10,
+    "reg_loss_weight": 1
+  },
   "300w_cofw_wflw_r18": {
     "dataset": "data_300W_COFW_WFLW",
     "backbone": "resnet18",
@@ -38,7 +57,7 @@
     "reg_loss_weight": 1
   },
   "300w_r18": {
-    "dataset": "data_300W",
+    "dataset": "300W",
     "backbone": "resnet18",
     "num_lms": 68,
     "num_nb": 10,
@@ -56,7 +75,7 @@
     "reg_loss_weight": 1
   },
   "300w_r50": {
-    "dataset": "data_300W",
+    "dataset": "300W",
     "backbone": "resnet50",
     "num_lms": 68,
     "num_nb": 10,
@@ -74,7 +93,7 @@
     "reg_loss_weight": 1
   },
   "300w_r101": {
-    "dataset": "data_300W",
+    "dataset": "300W",
     "backbone": "resnet101",
     "num_lms": 68,
     "num_nb": 10,

@@ -31,16 +31,19 @@ POINTS_FLIP_68 = (np.array([
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description='GSSL semi-supervised training for PIPNet')
+    parser = argparse.ArgumentParser(description='Single-GPU GSSL semi-supervised training for PIPNet')
     parser.add_argument('-m', '--model', default='300w_celeba_r18', help=f'Model preset ({", ".join(list_models())})')
-    parser.add_argument('--gpu-id', type=int, default=0, help='CUDA GPU ID')
     parser.add_argument('--workers', type=int, default=8, help='DataLoader num_workers')
+    parser.add_argument('--save-interval', type=int, default=10, help='Save checkpoint every N epochs')
     return parser.parse_args()
 
 
 def evaluate_gssl(net, cfg, preprocess, reverse_index1, reverse_index2, max_len, device):
     norm_indices = [36, 45]
     for test_data in ['300W', 'COFW', 'WFLW']:
+        label_file = os.path.join('data', cfg.dataset, f'test_{test_data}.txt')
+        if not os.path.exists(label_file):
+            continue
         labels = get_label(cfg.dataset, f'test_{test_data}.txt')
         nmes = []
         for image_name, lms_gt in labels:
@@ -64,8 +67,7 @@ def evaluate_gssl(net, cfg, preprocess, reverse_index1, reverse_index2, max_len,
 
 def main():
     args = parse_args()
-    cfg = load_config(args.model, gpu_id=args.gpu_id)
-    os.environ['CUDA_VISIBLE_DEVICES'] = str(cfg.gpu_id)
+    cfg = load_config(args.model)
 
     save_dir = PROJECT_ROOT / 'outputs' / 'checkpoints' / cfg.name
     log_dir = PROJECT_ROOT / 'outputs' / 'logs' / cfg.name
@@ -76,7 +78,7 @@ def main():
     task_type_list = ['cls3', 'cls2', 'std', 'std', 'std'] if cfg.curriculum else ['std'] * 3
     meanface_indices, reverse_index1, reverse_index2, max_len = get_meanface(cfg.meanface_path, cfg.num_nb)
 
-    device = torch.device('cuda:0' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
+    device = torch.device('cuda' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
     criterion_cls = nn.MSELoss(reduction='sum') if cfg.criterion_cls == 'l2' else nn.L1Loss()
     criterion_reg = nn.L1Loss(reduction='sum') if cfg.criterion_reg == 'l1' else nn.MSELoss()
 
@@ -100,11 +102,16 @@ def main():
     )
     train_model(
         'pip', net, train_loader, criterion_cls, criterion_reg,
-        cfg.cls_loss_weight, cfg.reg_loss_weight, cfg.num_nb, optimizer, cfg.num_epochs, scheduler, str(save_dir), cfg.num_epochs, device,
+        cfg.cls_loss_weight, cfg.reg_loss_weight, cfg.num_nb, optimizer, cfg.num_epochs, scheduler, str(save_dir), args.save_interval, device,
     )
     evaluate_gssl(net, cfg, eval_tf, reverse_index1, reverse_index2, max_len, device)
 
-    est_data_list = ['COFW', 'WFLW'] if cfg.dataset == 'data_300W_COFW_WFLW' else ['CELEBA']
+    if cfg.dataset == 'data_300W_COFW_WFLW':
+        est_data_list = ['COFW', 'WFLW']
+    elif cfg.dataset == 'data_300W_WFLW':
+        est_data_list = ['WFLW']
+    else:
+        est_data_list = ['CELEBA']
     for ti, task_type in enumerate(task_type_list):
         print(f'Iter: {ti} | task_type: {task_type}')
         est_preds = []
@@ -140,7 +147,7 @@ def main():
         )
         train_model(
             'pip', net, train_loader, criterion_cls, criterion_reg,
-            cfg.cls_loss_weight, cfg.reg_loss_weight, cfg.num_nb, optimizer, cfg.num_epochs, scheduler, str(save_dir), cfg.num_epochs, device,
+            cfg.cls_loss_weight, cfg.reg_loss_weight, cfg.num_nb, optimizer, cfg.num_epochs, scheduler, str(save_dir), args.save_interval, device,
         )
         evaluate_gssl(net, cfg, eval_tf, reverse_index1, reverse_index2, max_len, device)
 

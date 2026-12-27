@@ -19,7 +19,9 @@ from pipnet.models import build_model
 from pipnet.utils import compute_fr_and_auc, compute_nme, forward_pip, get_label, get_meanface
 
 NORM_INDICES = {
+    '300W': [36, 45],
     'data_300W': [36, 45],
+    'data_300W_WFLW': [36, 45],
     'data_300W_COFW_WFLW': [36, 45],
     'data_300W_CELEBA': [36, 45],
     'COFW': [8, 9],

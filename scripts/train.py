@@ -54,18 +54,20 @@ POINTS_FLIP = {
 }
 
 
+POINTS_FLIP['300W'] = POINTS_FLIP['data_300W']
+
+
 def parse_args():
-    parser = argparse.ArgumentParser(description='Supervised training for PIPNet')
+    parser = argparse.ArgumentParser(description='Single-GPU supervised training for PIPNet')
     parser.add_argument('-m', '--model', required=True, help=f'Model preset ({", ".join(list_models())})')
-    parser.add_argument('--gpu-id', type=int, default=0, help='CUDA GPU ID')
     parser.add_argument('--workers', type=int, default=8, help='DataLoader num_workers')
+    parser.add_argument('--save-interval', type=int, default=10, help='Save checkpoint every N epochs')
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    cfg = load_config(args.model, gpu_id=args.gpu_id)
-    os.environ['CUDA_VISIBLE_DEVICES'] = str(cfg.gpu_id)
+    cfg = load_config(args.model)
 
     save_dir = PROJECT_ROOT / 'outputs' / 'checkpoints' / cfg.name
     log_dir = PROJECT_ROOT / 'outputs' / 'logs' / cfg.name
@@ -75,7 +77,7 @@ def main():
 
     meanface_indices, _, _, _ = get_meanface(cfg.meanface_path, cfg.num_nb)
 
-    device = torch.device('cuda:0' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
+    device = torch.device('cuda' if (cfg.use_gpu and torch.cuda.is_available()) else 'cpu')
     net = build_model(
         backbone=cfg.backbone,
         num_nb=cfg.num_nb,
@@ -121,7 +123,7 @@ def main():
         cfg.num_epochs,
         scheduler,
         str(save_dir),
-        cfg.num_epochs,
+        args.save_interval,
         device,
     )
 
